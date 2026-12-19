@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مسابقة الحروف</title>
+<meta name="claude:search" content="لعبة مسابقة حروف على شبكة سداسية بين فريقين، الأحمر والأخضر. كل فريق يختار حرفاً ويجيب عن سؤال من أربعة خيارات، والفوز لمن يصل بسلسلة متصلة من خلاياه بين حدّيه. تعمل من متصفح الجوال وتشبه برامج المسابقات التلفزيونية.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Night studio: deep navy, gold accents, cream hexes, red and green team sides. */
+  --bg1:#0a1222; --bg2:#16233f; --gold:#f6c453; --ink:#141a26; --muted:#9db0cc;
+  --cream:#fffdf4; --cream2:#eee3bb; --red:#e0323a; --green:#17a34a;
+  --font:"Tajawal","Segoe UI",Tahoma,Arial,sans-serif;
+  --w:min(66px, calc((100vw - 36px) / 5.5));
+  --h:calc(var(--w) * 0.866);
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font-family:var(--font);color:#fff;background:radial-gradient(900px 480px at 50% -12%,#2a4a7d 0%,transparent 62%),linear-gradient(180deg,var(--bg2),var(--bg1));-webkit-font-smoothing:antialiased}
+.app{max-width:520px;min-height:100vh;margin:0 auto;padding:14px 12px 22px;display:flex;flex-direction:column;gap:12px}
+.top h1{margin:0;font-size:27px;font-weight:900;color:var(--gold);line-height:1.2}
+.top p{margin:2px 0 0;color:var(--muted);font-size:14px}
+.teams{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
+.team{padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);transition:box-shadow .3s,border-color .3s}
+.team.red{border-color:rgba(224,50,58,.55)}
+.team.green{border-color:rgba(23,163,74,.55)}
+.team.active{box-shadow:0 0 0 2px var(--gold),0 0 24px rgba(246,196,83,.3)}
+.team .name{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team .score{font-size:30px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.team.red .score{color:#ff7176}
+.team.green .score{color:#4fe08f}
+.vs{font-size:15px;font-weight:900;color:var(--gold);letter-spacing:1px}
+.turn{text-align:center;font-size:17px;font-weight:800;padding:8px 14px;border-radius:99px;background:rgba(255,255,255,.06)}
+.turn.red{box-shadow:inset 0 0 0 2px rgba(224,50,58,.6)}
+.turn.green{box-shadow:inset 0 0 0 2px rgba(23,163,74,.6)}
+.stage{display:flex;justify-content:center;padding:4px 0}
+.board{position:relative;width:calc(var(--w) * 5.5);height:calc(var(--h) * 7.5)}
+.cell{position:absolute;width:var(--w);height:var(--h);filter:drop-shadow(0 3px 0 rgba(0,0,0,.4))}
+.hex{width:100%;height:100%;display:grid;place-items:center;padding:0;border:0;font:inherit;font-size:calc(var(--w) * .46);font-weight:900;color:var(--ink);background:linear-gradient(180deg,var(--cream),var(--cream2));clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);cursor:pointer;transition:transform .15s,opacity .3s}
+.hex:not(:disabled):hover{transform:translateY(-2px)}
+.hex:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+.hex:disabled{cursor:default}
+.hex.red{background:linear-gradient(180deg,#ff6b70,#c4161f);color:#fff}
+.hex.green{background:linear-gradient(180deg,#52e596,#0f8a42);color:#fff}
+.hex.dead{background:linear-gradient(180deg,#68728a,#444d61);color:#b9c2d4;opacity:.42}
+.cell.frame.red .hex{background:linear-gradient(180deg,#ff4a52,#a8121a);cursor:default}
+.cell.frame.green .hex{background:linear-gradient(180deg,#34d67f,#0a6e36);cursor:default}
+.foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted)}
+.ghost{background:transparent;border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
+.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(4,8,18,.74);backdrop-filter:blur(4px);z-index:10}
+.modal.open{display:flex}
+.sheet{width:min(440px,100%);background:var(--cream);color:var(--ink);border-radius:22px;padding:18px;border-top:6px solid var(--gold);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.sheet.small{text-align:center}
+.sheet h2{margin:0 0 6px;font-size:25px;font-weight:900}
+.sheet p{margin:0 0 12px;color:#4b5563;font-size:15px}
+.sheet label{display:block;text-align:start;font-weight:800;font-size:15px}
+.sheet input{width:100%;margin:6px 0 12px;padding:11px 12px;border:1.5px solid #ddd4bd;border-radius:12px;font:inherit;font-size:17px;background:#fff;color:var(--ink)}
+.sheet-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.letter{display:grid;place-items:center;width:66px;height:66px;border-radius:50%;background:radial-gradient(circle at 32% 30%,#ffe9a8,#e0a526);font-size:38px;font-weight:900;box-shadow:inset 0 -4px 0 rgba(0,0,0,.16)}
+.tcount{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums}
+.timer{height:9px;border-radius:99px;background:#e6dfcb;overflow:hidden;margin-bottom:14px}
+.timer i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--red),var(--gold),var(--green))}
+.qtext{margin:0 0 14px;font-size:21px;line-height:1.5;font-weight:800;text-wrap:balance}
+.opts{display:grid;gap:9px}
+.opt{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:10px 12px;border:1.5px solid #ddd4bd;border-radius:14px;background:#fff;color:var(--ink);font:inherit;font-size:19px;font-weight:700;text-align:start;cursor:pointer}
+.opt:not(:disabled):hover{border-color:#0f6b5c}
+.opt:disabled{cursor:default}
+.opt .num{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#efe7cf;font-size:15px;font-weight:900}
+.opt.right{background:#d9f4e3;border-color:var(--green);color:#0b6130}
+.opt.wrong{background:#fde2e0;border-color:var(--red);color:#9d1b22}
+.feedback{min-height:1.5em;margin:12px 0 0;font-weight:800}
+.feedback.good{color:#0b6130}
+.feedback.bad{color:#9d1b22}
+.primary{display:block;width:100%;min-height:50px;margin-top:12px;border:0;border-radius:14px;background:linear-gradient(180deg,#1f8a5b,#0f6b5c);color:#fff;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
+.primary[hidden]{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>مسابقة الحروف</h1>
+    <p>شبكة سداسية، فريقان، وإجابة لكل حرف</p>
+  </header>
+  <section class="teams">
+    <div class="team red" id="teamRed"><div class="name" id="nameRed"></div><div class="score" id="scoreRed">0</div></div>
+    <div class="vs">VS</div>
+    <div class="team green" id="teamGreen"><div class="name" id="nameGreen"></div><div class="score" id="scoreGreen">0</div></div>
+  </section>
+  <div class="turn red" id="turn"></div>
+  <div class="stage"><div class="board" id="board" aria-label="لوحة الحروف"></div></div>
+  <footer class="foot">
+    <span>الأحمر يصل بين اليمين واليسار، والأخضر بين الأعلى والأسفل</span>
+    <button class="ghost" id="reset" type="button">لعبة جديدة</button>
+  </footer>
+</div>
+
+<div class="modal open" id="startModal" role="dialog" aria-modal="true">
+  <div class="sheet small">
+    <h2>مرحباً بكم في المسابقة</h2>
+    <p>أدخل اسم كل فريق، ثم ابدأ.</p>
+    <label>الفريق الأحمر<input id="inRed" value="الفريق الأحمر" maxlength="18"></label>
+    <label>الفريق الأخضر<input id="inGreen" value="الفريق الأخضر" maxlength="18"></label>
+    <button class="primary" id="startBtn" type="button">ابدأ المسابقة</button>
+  </div>
+</div>
+
+<div class="modal" id="qModal" role="dialog" aria-modal="true" aria-labelledby="qText">
+  <div class="sheet">
+    <div class="sheet-top"><span class="letter" id="qLetter"></span><span class="tcount" id="tCount">20</span></div>
+    <div class="timer"><i id="tBar"></i></div>
+    <h2 class="qtext" id="qText"></h2>
+    <div class="opts" id="qOpts"></div>
+    <p class="feedback" id="qFeed" role="status"></p>
+    <button class="primary" id="qNext" type="button" hidden>متابعة</button>
+  </div>
+</div>
+
+<div class="modal" id="winModal" role="dialog" aria-modal="true">
+  <div class="sheet small">
+    <h2 id="winTitle"></h2>
+    <p id="winSub"></p>
+    <button class="primary" id="againBtn" type="button">لعبة جديدة</button>
+  </div>
+</div>
+
+<script>
+const BANK = {
+  "أ": [
+    ["ما عاصمة تركيا؟", "أنقرة", "أثينا", "أمستردام", "أوتاوا"],
+    ["ما الحيوان الذي يُلقّب بملك الغابة؟", "أسد", "أرنب", "أفعى", "أخطبوط"],
+    ["ما الكوكب الذي يدور وهو مائل على جانبه ويبدو أزرق مخضرّاً؟", "أورانوس", "أفريقيا", "أستراليا", "أمريكا"]
+  ],
+  "ب": [
+    ["ما عاصمة فرنسا؟", "باريس", "برلين", "بروكسل", "بيرن"],
+    ["ما عاصمة العراق؟", "بغداد", "بيروت", "براغ", "بودابست"],
+    ["ما الفاكهة الصيفية ذات اللب الأحمر والقشرة الخضراء؟", "بطيخ", "برتقال", "بابايا", "بلح"]
+  ],
+  "ت": [
+    ["ما عاصمة ألبانيا؟", "تيرانا", "تبليسي", "تونس", "تيمبوكتو"],
+    ["ما الزاحف الكبير الذي يعيش في الأنهار ويملك فكين قويين؟", "تمساح", "تنين", "تيس", "تمر"]
+  ],
+  "ث": [
+    ["ما الجهاز الذي يُحفظ فيه الطعام بارداً؟", "ثلاجة", "ثريا", "ثوب", "ثقاب"],
+    ["ما الحيوان المعروف بالمكر والدهاء في الحكايات الشعبية؟", "ثعلب", "ثور", "ثلج", "ثوم"]
+  ],
+  "ج": [
+    ["ما الحيوان الصحراوي الذي يُلقّب بسفينة الصحراء؟", "جمل", "جرذ", "جاموس", "جرادة"],
+    ["ما عاصمة إندونيسيا؟", "جاكرتا", "جدة", "جنيف", "جيبوتي"]
+  ],
+  "ح": [
+    ["ما الحيوان الذي يغيّر لونه حسب بيئته؟", "حرباء", "حمار", "حوت", "حلزون"],
+    ["ما الحيوان الأليف الذي يُركب ويُعرف بصهيله؟", "حصان", "حوت", "حلزون", "حمامة"]
+  ],
+  "خ": [
+    ["ما الحيوان الثديي الذي يطير ليلاً؟", "خفاش", "خروف", "خنزير", "خنفساء"],
+    ["ما الخضار الأخضر الطويل الذي يُستعمل في السلطات والمخللات؟", "خيار", "خرشوف", "خبز", "خوخ"]
+  ],
+  "د": [
+    ["ما عاصمة سوريا؟", "دمشق", "دكا", "دبلن", "دوشنبه"],
+    ["ما الحيوان البحري الذكي المعروف بالقفز فوق الماء؟", "دلفين", "دب", "دجاجة", "دودة"]
+  ],
+  "ذ": [
+    ["ما الحيوان المعروف بعوائه في الليل؟", "ذئب", "ذبابة", "ذرة", "ذيل"],
+    ["ما المعدن الثمين الأصفر اللون؟", "ذهب", "ذرة", "ذبابة", "ذيل"]
+  ],
+  "ر": [
+    ["ما الفاكهة التي تحتوي على حبّات حمراء كثيرة داخل قشرة صلبة؟", "رمان", "رمل", "رخام", "رعد"],
+    ["ما الحجر الصلب المصقول الذي يُستعمل في الأرضيات والتماثيل؟", "رخام", "رمل", "رماد", "رمان"]
+  ],
+  "ز": [
+    ["ما الحيوان الطويل العنق الذي يعيش في أفريقيا؟", "زرافة", "زنبور", "زرزور", "زيبرا"],
+    ["ما الثمرة التي يُعصر منها زيت الطعام المشهور في البحر المتوسط؟", "زيتون", "زنجبيل", "زبيب", "زعتر"]
+  ],
+  "س": [
+    ["ما الكائن الزاحف الذي يحمل صدفة على ظهره؟", "سلحفاة", "سحلية", "سمكة", "سنجاب"],
+    ["ما الدولة التي عاصمتها دمشق؟", "سوريا", "سويسرا", "سنغافورة", "سلطنة عمان"]
+  ],
+  "ش": [
+    ["ما الفصل البارد الذي يأتي بعد الخريف؟", "شتاء", "شمس", "شاي", "شارع"],
+    ["ما المشروب الساخن المصنوع من أوراق نباتية مجففة؟", "شاي", "شمبانيا", "شربات", "شوكولاتة"]
+  ],
+  "ص": [
+    ["ما عاصمة اليمن؟", "صنعاء", "صوفيا", "صيدا", "صفاقس"],
+    ["ما الطائر الجارح الذي يُستعمل في الصيد منذ القدم؟", "صقر", "صوص", "صرصور", "صفصاف"]
+  ],
+  "ض": [
+    ["ما الحيوان البرمائي الذي يعيش في الماء والبر وينطّ؟", "ضفدع", "ضبع", "ضأن", "ضب"],
+    ["ما الجزء في الفم الذي يُستعمل لمضغ الطعام؟", "ضرس", "ضلع", "ضرع", "ضفيرة"]
+  ],
+  "ط": [
+    ["ما عاصمة اليابان؟", "طوكيو", "طهران", "طرابلس", "طشقند"],
+    ["ما قطعة الأثاث التي نضع عليها الطعام؟", "طاولة", "طابعة", "طبشورة", "طائرة"]
+  ],
+  "ظ": [
+    ["ما الشيء الذي يتبعك في النهار عند الوقوف تحت الشمس؟", "ظل", "ظلام", "ظرف", "ظمأ"],
+    ["ما الكلمة العربية التي تعني الغزال؟", "ظبي", "ظليم", "ظربان", "ظفر"]
+  ],
+  "ع": [
+    ["ما الكائن الذي ينسج شبكة لصيد الحشرات؟", "عنكبوت", "عقرب", "عصفور", "عجل"],
+    ["ما عاصمة الأردن؟", "عمّان", "عجمان", "عكا", "عرعر"]
+  ],
+  "غ": [
+    ["ما الجهاز الذي يُستخدم لغسل الملابس؟", "غسالة", "غلاية", "غرفة", "غاز"],
+    ["ما الطائر الأسود المعروف بذكائه؟", "غراب", "غزال", "غيمة", "غابة"]
+  ],
+  "ف": [
+    ["ما أكبر حيوان بري يعيش على اليابسة؟", "فيل", "فأر", "فرس", "فراشة"],
+    ["ما عاصمة النمسا؟", "فيينا", "فرانكفورت", "فيرونا", "فلورنسا"]
+  ],
+  "ق": [
+    ["ما الحيوان الأليف الذي يُعرف بالمواء؟", "قطة", "قرد", "قنفذ", "قيثارة"],
+    ["ما الجرم السماوي الذي يدور حول الأرض؟", "قمر", "قطار", "قلم", "قبعة"]
+  ],
+  "ك": [
+    ["ما عاصمة نيبال؟", "كاتماندو", "كابول", "كييف", "كوبنهاغن"],
+    ["ما الحيوان الأليف الذي ينبح؟", "كلب", "كنغر", "كركدن", "كبش"]
+  ],
+  "ل": [
+    ["ما عاصمة بريطانيا؟", "لندن", "لشبونة", "لاهور", "لوكسمبورغ"],
+    ["ما الفاكهة الحامضة الصفراء التي تُعصر في الشاي؟", "ليمون", "لوز", "لبن", "لوبيا"]
+  ],
+  "م": [
+    ["ما عاصمة إسبانيا؟", "مدريد", "موسكو", "مانيلا", "ميلانو"],
+    ["ما الفاكهة الطويلة المنحنية الصفراء؟", "موز", "مشمش", "مانجو", "ملفوف"]
+  ],
+  "ن": [
+    ["ما الطائر الذي لا يطير وله عنق طويل؟", "نعامة", "نسر", "نورس", "نحلة"],
+    ["ما الشجرة التي تُنتج التمر؟", "نخلة", "نرجس", "نعناع", "نارنج"]
+  ],
+  "ه": [
+    ["ما العنصر الكيميائي الأخف في الجدول الدوري؟", "هيدروجين", "هليوم", "هرمون", "هلال"],
+    ["ما البناء الحجري الضخم الذي يُعد من عجائب الدنيا في مصر؟", "هرم", "هاتف", "هواء", "هديل"]
+  ],
+  "و": [
+    ["ما عاصمة الولايات المتحدة؟", "واشنطن", "وارسو", "ويلينغتون", "ويندهوك"],
+    ["ما الطائر المائي الذي يسبح ويشبه البطة بعنقه الطويل؟", "وزة", "وطواط", "وعل", "ورشة"]
+  ],
+  "ي": [
+    ["ما العملة المتداولة في أغلب دول الاتحاد الأوروبي؟", "يورو", "ين", "يوان", "يد"],
+    ["ما الخضار البرتقالي الكبير الذي تُصنع منه الشوربة والحلوى؟", "يقطين", "يسمين", "يمامة", "يخنة"]
+  ]
+};
+const COLS = 5, ROWS = 5, TIME = 20;
+
+// The opening music is the uploaded track audio/intro.mp3, see startIntro.
+// "intro": a looping arpeggio, used only if the browser refuses the track.
+// "question": a ticking clock loop from the question until the answer or the timeout.
+// Everything else is made in the browser, so the track is the only recorded audio.
+const INTRO_NOTES = [];
+// Lead: sixteenth-note arpeggios over two bars (C major, then G major).
+[523.25, 659.25, 783.99, 1046.5, 1318.51, 1046.5, 783.99, 659.25,
+ 587.33, 698.46, 880, 1174.66, 1396.91, 1174.66, 880, 698.46,
+ 392, 493.88, 587.33, 783.99, 987.77, 783.99, 587.33, 493.88,
+ 440, 523.25, 659.25, 880, 1046.5, 880, 659.25, 523.25]
+  .forEach((f, i) => INTRO_NOTES.push([i * 0.125, 0.11, f, "saw", 0.06]));
+// Bass: eighth-note octave bounce, root C then G.
+for (let k = 0; k < 16; k++) {
+  const root = k < 8 ? 65.41 : 98;
+  INTRO_NOTES.push([k * 0.25, 0.2, k % 2 ? root * 2 : root, "tri", 0.2]);
+}
+// Kick on every beat, snare on beats 2 and 4, hi-hat on the off-beats.
+for (let q = 0; q < 8; q++) INTRO_NOTES.push([q * 0.5, 0.25, 0, "kick", 0.5]);
+for (const t of [0.5, 1.5, 2.5, 3.5]) INTRO_NOTES.push([t, 0.14, 0, "noise", 0.22]);
+for (let k = 0; k < 8; k++) INTRO_NOTES.push([k * 0.5 + 0.25, 0.05, 0, "noise", 0.1]);
+const QUESTION_NOTES = [];
+// Ticks 8 per second, accented once a second, plus a slow low pulse.
+for (let k = 0; k < 16; k++) QUESTION_NOTES.push([k * 0.125, 0.05, k % 2 ? 1200 : 1800, "sine", k % 8 === 0 ? 0.6 : 0.4]);
+for (let q = 0; q < 4; q++) QUESTION_NOTES.push([q * 0.5, 0.3, 110, "tri", 0.15]);
+// Press blip: a short two-tone chirp played once when a letter is picked.
+const PRESS_NOTES = [[0, 0.07, 1318.51, "sine", 0.5], [0.04, 0.12, 1975.53, "sine", 0.4]];
+const SOUND = { ctx: null, buffers: null, cues: {} };
+
+// The opening track, looped from the start until the first letter is picked.
+const INTRO_TRACK = new Audio("audio/intro.mp3");
+INTRO_TRACK.loop = true;
+INTRO_TRACK.preload = "auto";
+let introWanted = false;
+
+// Starts the opening track from a tap. If the browser refuses it, the arpeggio plays instead.
+function startIntro() {
+  introWanted = true;
+  audioReady();
+  const fallback = () => { if (introWanted) playLoop("intro"); };
+  try {
+    INTRO_TRACK.currentTime = 0;
+    const p = INTRO_TRACK.play();
+    if (p && p.catch) p.catch(fallback);
+  } catch (e) {
+    fallback();
+  }
+}
+
+// Renders [start, length, frequency, wave, gain] notes into one looping mono buffer.
+function renderLoop(ctx, seconds, notes) {
+  const sr = ctx.sampleRate;
+  const buf = ctx.createBuffer(1, Math.floor(seconds * sr), sr);
+  const out = buf.getChannelData(0);
+  for (const [at, len, freq, wave, gain] of notes) {
+    const start = Math.floor(at * sr);
+    const n = Math.floor(len * sr);
+    for (let i = 0; i < n && start + i < out.length; i++) {
+      const t = i / sr;
+      const env = Math.min(1, t / 0.01) * Math.exp((-3 * t) / len);
+      let s;
+      if (wave === "noise") s = Math.random() * 2 - 1;
+      else if (wave === "kick") s = Math.sin(2 * Math.PI * (40 * t + (110 / 30) * (1 - Math.exp(-30 * t))));
+      else if (wave === "saw") s = 2 * (freq * t - Math.floor(freq * t + 0.5));
+      else {
+        s = Math.sin(2 * Math.PI * freq * t);
+        if (wave === "tri") s = (2 / Math.PI) * Math.asin(s);
+      }
+      out[start + i] += s * env * gain;
+    }
+  }
+  return buf;
+}
+
+function audioReady() {
+  if (SOUND.ctx) return true;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return false;
+  SOUND.ctx = new Ctx();
+  SOUND.buffers = {
+    intro: renderLoop(SOUND.ctx, 4, INTRO_NOTES),
+    question: renderLoop(SOUND.ctx, 2, QUESTION_NOTES),
+    press: renderLoop(SOUND.ctx, 0.2, PRESS_NOTES)
+  };
+  return true;
+}
+
+// Starts a cue from a tap, since mobile browsers only allow sound after one.
+function startCue(name) {
+  if (name === "intro") {
+    startIntro();
+    return;
+  }
+  playLoop(name);
+}
+
+// Plays a looping cue made in the browser.
+function playLoop(name) {
+  if (!audioReady()) return;
+  const ctx = SOUND.ctx;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  stopCue(name, true);
+  const gain = ctx.createGain();
+  gain.gain.value = 0.7;
+  gain.connect(ctx.destination);
+  const src = ctx.createBufferSource();
+  src.buffer = SOUND.buffers[name];
+  src.loop = true;
+  src.connect(gain);
+  src.start();
+  SOUND.cues[name] = { src, gain };
+}
+
+// One-shot press sound, not looped.
+function playPress() {
+  if (!audioReady()) return;
+  const ctx = SOUND.ctx;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  const src = ctx.createBufferSource();
+  src.buffer = SOUND.buffers.press;
+  src.connect(ctx.destination);
+  src.start();
+}
+
+// Stops a cue at once, or with a 0.4 s fade out.
+function stopCue(name, instant) {
+  if (name === "intro") {
+    introWanted = false;
+    INTRO_TRACK.pause();
+  }
+  const c = SOUND.cues[name];
+  if (!c) return;
+  delete SOUND.cues[name];
+  try {
+    if (instant) { c.src.stop(); return; }
+    const t = SOUND.ctx.currentTime;
+    c.gain.gain.cancelScheduledValues(t);
+    c.gain.gain.setValueAtTime(c.gain.gain.value, t);
+    c.gain.gain.linearRampToValueAtTime(0, t + 0.4);
+    c.src.stop(t + 0.45);
+  } catch (e) {}
+}
+const LAYOUT = [
+  ["ج", "ل", "ض", "ف", "ن"],
+  ["ث", "ذ", "ص", "غ", "م"],
+  ["ت", "د", "ش", "ع", "ل"],
+  ["ب", "خ", "س", "ظ", "ك"],
+  ["أ", "ح", "ز", "ط", "ق"]
+];
+const $ = (id) => document.getElementById(id);
+const key = (q, r) => q + "," + r;
+const S = {
+  state: {}, used: {}, won: null, cur: null, busy: false, locked: false,
+  answer: "", timer: null, left: TIME,
+  score: { red: 0, green: 0 },
+  names: { red: "الفريق الأحمر", green: "الفريق الأخضر" },
+  turn: "red"
+};
+
+function shuffle(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Flat-top hex grid, odd columns sit half a cell lower.
+function neighbours(q, r) {
+  const diag = q % 2 === 0
+    ? [[-1, -1], [-1, 0], [1, -1], [1, 0]]
+    : [[-1, 0], [-1, 1], [1, 0], [1, 1]];
+  const all = [[q, r - 1], [q, r + 1]].concat(diag.map(([dq, dr]) => [q + dq, r + dr]));
+  return all.filter(([a, b]) => a >= 0 && a < COLS && b >= 0 && b < ROWS);
+}
+
+function place(node, q, r) {
+  const shift = (((q % 2) + 2) % 2) * 0.5;
+  node.style.left = "calc(" + (q + 1) * 0.75 + " * var(--w))";
+  node.style.top = "calc(" + (r + 1 + shift) + " * var(--h))";
+}
+
+function buildBoard() {
+  const board = $("board");
+  board.replaceChildren();
+  const frame = (q, r, team) => {
+    const c = document.createElement("div");
+    c.className = "cell frame " + team;
+    c.appendChild(document.createElement("div")).className = "hex";
+    place(c, q, r);
+    board.appendChild(c);
+  };
+  for (let r = 0; r < ROWS; r++) { frame(-1, r, "red"); frame(COLS, r, "red"); }
+  for (let q = 0; q < COLS; q++) { frame(q, -1, "green"); frame(q, ROWS, "green"); }
+  for (let q = 0; q < COLS; q++) {
+    for (let r = 0; r < ROWS; r++) {
+      const c = document.createElement("div");
+      c.className = "cell";
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "hex";
+      b.dataset.k = key(q, r);
+      b.textContent = LAYOUT[q][r];
+      b.addEventListener("click", () => pick(q, r));
+      c.appendChild(b);
+      place(c, q, r);
+      board.appendChild(c);
+    }
+  }
+}
+
+function paintBoard() {
+  for (const b of document.querySelectorAll("#board .hex[data-k]")) {
+    const st = S.state[b.dataset.k];
+    b.className = "hex" + (st ? " " + st : "");
+    b.disabled = Boolean(st) || S.busy;
+  }
+}
+
+// Red links left edge (column 0) to right edge; green links top (row 0) to bottom.
+function connected(team) {
+  const seen = new Set();
+  const stack = [];
+  const onStart = (q, r) => (team === "red" ? q === 0 : r === 0);
+  const onGoal = (q, r) => (team === "red" ? q === COLS - 1 : r === ROWS - 1);
+  for (let q = 0; q < COLS; q++) {
+    for (let r = 0; r < ROWS; r++) {
+      if (S.state[key(q, r)] === team && onStart(q, r)) {
+        seen.add(key(q, r));
+        stack.push([q, r]);
+      }
+    }
+  }
+  while (stack.length) {
+    const [q, r] = stack.pop();
+    if (onGoal(q, r)) return true;
+    for (const [a, b] of neighbours(q, r)) {
+      const k = key(a, b);
+      if (!seen.has(k) && S.state[k] === team) {
+        seen.add(k);
+        stack.push([a, b]);
+      }
+    }
+  }
+  return false;
+}
+function pick(q, r) {
+  const k = key(q, r);
+  if (S.busy || S.state[k]) return;
+  S.busy = true;
+  S.cur = { k: k, letter: LAYOUT[q][r] };
+  paintBoard();
+  stopCue("intro", true);
+  playPress();
+  startCue("question");
+  openQuestion(S.cur.letter);
+}
+
+function pickQuestion(letter) {
+  const list = BANK[letter];
+  const used = S.used[letter] || (S.used[letter] = []);
+  let pool = list.map((_, i) => i).filter((i) => !used.includes(i));
+  if (!pool.length) {
+    S.used[letter] = [];
+    pool = list.map((_, i) => i);
+  }
+  const i = pool[Math.floor(Math.random() * pool.length)];
+  used.push(i);
+  return list[i];
+}
+
+function openQuestion(letter) {
+  const entry = pickQuestion(letter);
+  S.answer = entry[1];
+  S.locked = false;
+  $("qLetter").textContent = letter;
+  $("qText").textContent = entry[0];
+  $("qFeed").textContent = "";
+  $("qFeed").className = "feedback";
+  $("qNext").hidden = true;
+  const box = $("qOpts");
+  box.replaceChildren();
+  shuffle(entry.slice(1)).forEach((text, n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "opt";
+    b.dataset.v = text;
+    const num = document.createElement("span");
+    num.className = "num";
+    num.textContent = String(n + 1);
+    const label = document.createElement("span");
+    label.textContent = text;
+    b.append(num, label);
+    b.addEventListener("click", () => answer(text));
+    box.appendChild(b);
+  });
+  $("qModal").classList.add("open");
+  startTimer();
+}
+
+function startTimer() {
+  stopTimer();
+  S.left = TIME;
+  showTime();
+  S.timer = setInterval(() => {
+    S.left = Math.max(0, S.left - 0.1);
+    showTime();
+    if (S.left <= 0) answer(null);
+  }, 100);
+}
+
+function stopTimer() {
+  clearInterval(S.timer);
+  S.timer = null;
+}
+
+function showTime() {
+  $("tBar").style.width = (S.left / TIME) * 100 + "%";
+  $("tCount").textContent = String(Math.ceil(S.left));
+}
+
+function answer(text) {
+  if (S.locked) return;
+  S.locked = true;
+  stopTimer();
+  stopCue("question");
+  const team = S.turn;
+  const ok = text === S.answer;
+  S.state[S.cur.k] = ok ? team : "dead";
+  if (ok) S.score[team] += 1;
+  for (const b of document.querySelectorAll("#qOpts .opt")) {
+    b.disabled = true;
+    if (b.dataset.v === S.answer) b.classList.add("right");
+    else if (b.dataset.v === text) b.classList.add("wrong");
+  }
+  const feed = $("qFeed");
+  feed.className = "feedback " + (ok ? "good" : "bad");
+  feed.textContent = ok
+    ? "إجابة صحيحة، نقطة لـ" + S.names[team]
+    : (text === null ? "انتهى الوقت. " : "إجابة خاطئة. ") + "الإجابة الصحيحة: " + S.answer;
+  S.won = ok && connected(team) ? team : null;
+  scoreUI();
+  $("qNext").hidden = false;
+  $("qNext").focus();
+}
+
+function closeQuestion() {
+  $("qModal").classList.remove("open");
+  S.cur = null;
+  S.busy = false;
+  paintBoard();
+  if (S.won) {
+    showWin(S.won);
+    return;
+  }
+  S.turn = S.turn === "red" ? "green" : "red";
+  refresh();
+}
+
+function refresh() {
+  const t = $("turn");
+  t.className = "turn " + S.turn;
+  t.textContent = "دور " + S.names[S.turn];
+  $("teamRed").classList.toggle("active", S.turn === "red");
+  $("teamGreen").classList.toggle("active", S.turn === "green");
+}
+
+function scoreUI() {
+  $("scoreRed").textContent = String(S.score.red);
+  $("scoreGreen").textContent = String(S.score.green);
+  $("nameRed").textContent = S.names.red;
+  $("nameGreen").textContent = S.names.green;
+}
+
+function showWin(team) {
+  $("winTitle").textContent = "فاز " + S.names[team];
+  $("winSub").textContent = "وصل الفريق بين حدّيه بسلسلة متصلة من حروفه.";
+  $("winModal").classList.add("open");
+}
+
+function newGame() {
+  stopTimer();
+  stopCue("intro", true);
+  stopCue("question", true);
+  S.state = {};
+  S.used = {};
+  S.score = { red: 0, green: 0 };
+  S.turn = "red";
+  S.won = null;
+  S.cur = null;
+  S.busy = false;
+  S.locked = false;
+  $("qModal").classList.remove("open");
+  $("winModal").classList.remove("open");
+  scoreUI();
+  refresh();
+  paintBoard();
+}
+
+$("startBtn").addEventListener("click", () => {
+  const r = $("inRed").value.trim();
+  const g = $("inGreen").value.trim();
+  if (r) S.names.red = r;
+  if (g) S.names.green = g;
+  $("startModal").classList.remove("open");
+  scoreUI();
+  refresh();
+  startCue("intro");
+});
+$("qNext").addEventListener("click", closeQuestion);
+$("againBtn").addEventListener("click", () => { newGame(); startCue("intro"); });
+$("reset").addEventListener("click", () => { newGame(); startCue("intro"); });
+
+buildBoard();
+newGame();
+</script>
+</body>
+</html>
