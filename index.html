@@ -299,8 +299,10 @@ const QUESTION_CLIP = new Audio("audio/question.mp3");
 QUESTION_CLIP.preload = "auto";
 
 // The right-answer sound is the uploaded clip audio/correct.mp3, see playCorrectClip.
+// It loops while the feedback is open, until the player presses continue.
 const CORRECT_CLIP = new Audio("audio/correct.mp3");
 CORRECT_CLIP.preload = "auto";
+CORRECT_CLIP.loop = true;
 
 // Renders [start, length, frequency, wave, gain] notes into one looping mono buffer.
 function renderLoop(ctx, seconds, notes) {
@@ -410,24 +412,10 @@ function playCorrectClip() {
   } catch (e) {}
 }
 
-// Stops the right-answer clip at once, when a new question or a new game starts.
+// Stops the right-answer clip at once, when the player presses continue or a new game starts.
 function stopCorrectClip() {
-  CORRECT_CLIP.onended = null;
   CORRECT_CLIP.pause();
   CORRECT_CLIP.currentTime = 0;
-}
-
-// Brings the board music back once a question closes. If the right-answer clip is still playing,
-// the music waits for the clip to end, so the two never overlap.
-function resumeBoardMusic() {
-  if (CORRECT_CLIP.paused) {
-    startIntro(false);
-    return;
-  }
-  CORRECT_CLIP.onended = () => {
-    CORRECT_CLIP.onended = null;
-    startIntro(false);
-  };
 }
 
 // Stops a cue at once, or with a 0.4 s fade out.
@@ -560,7 +548,6 @@ function pick(q, r) {
   S.cur = { k: k, letter: LAYOUT[q][r] };
   paintBoard();
   stopCue("intro", true);
-  stopCorrectClip();
   playPress();
   openQuestion(S.cur.letter);
 }
@@ -658,6 +645,7 @@ function answer(text) {
 }
 
 function closeQuestion() {
+  stopCorrectClip();
   $("qModal").classList.remove("open");
   S.cur = null;
   S.busy = false;
@@ -668,7 +656,7 @@ function closeQuestion() {
   }
   S.turn = S.turn === "red" ? "green" : "red";
   refresh();
-  resumeBoardMusic();
+  startIntro(false);
 }
 
 function refresh() {
