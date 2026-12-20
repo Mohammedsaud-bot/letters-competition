@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a1222">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>مسابقة الحروف</title>
 <meta name="claude:search" content="لعبة مسابقة حروف على شبكة سداسية بين فريقين، الأحمر والأخضر. كل فريق يختار حرفاً ويجيب عن سؤال من أربعة خيارات، والفوز لمن يصل بسلسلة متصلة من خلاياه بين حدّيه. تعمل من متصفح الجوال وتشبه برامج المسابقات التلفزيونية.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -128,6 +133,10 @@ body{font-family:var(--font);color:#fff;background:radial-gradient(900px 480px a
 </div>
 
 <script>
+// Inside Telegram this page is a Mini App: report that it is ready and use the full height.
+const TG = window.Telegram && window.Telegram.WebApp;
+try { if (TG) { TG.ready(); TG.expand(); } } catch (e) {}
+
 const BANK = {
   "أ": [
     ["ما عاصمة تركيا؟", "أنقرة", "أثينا", "أمستردام", "أوتاوا"],
@@ -740,6 +749,13 @@ $("reset").addEventListener("click", () => { newGame(); startCue("intro"); });
 
 buildBoard();
 newGame();
+
+// Lets the browser install the game and keep it working offline.
+try {
+  if (window.navigator && "serviceWorker" in window.navigator) {
+    window.navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+} catch (e) {}
 </script>
 </body>
 </html>
