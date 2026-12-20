@@ -299,6 +299,10 @@ function startIntro(restart) {
 const PRESS_CLIP = new Audio("audio/pick.mp3");
 PRESS_CLIP.preload = "auto";
 
+// The question sound is the uploaded clip audio/question.mp3, see playQuestionClip.
+const QUESTION_CLIP = new Audio("audio/question.mp3");
+QUESTION_CLIP.preload = "auto";
+
 // Renders [start, length, frequency, wave, gain] notes into one looping mono buffer.
 function renderLoop(ctx, seconds, notes) {
   const sr = ctx.sampleRate;
@@ -382,6 +386,22 @@ function playChirp() {
   src.buffer = SOUND.buffers.press;
   src.connect(ctx.destination);
   src.start();
+}
+
+// Starts the question clip from its beginning each time a question opens.
+// If the browser refuses it, the ticking clock still plays.
+function playQuestionClip() {
+  try {
+    QUESTION_CLIP.currentTime = 0;
+    const p = QUESTION_CLIP.play();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+
+// Stops the question clip at once, when the question is answered or a new game starts.
+function stopQuestionClip() {
+  QUESTION_CLIP.pause();
+  QUESTION_CLIP.currentTime = 0;
 }
 
 // Stops a cue at once, or with a 0.4 s fade out.
@@ -559,6 +579,7 @@ function openQuestion(letter) {
   });
   $("qModal").classList.add("open");
   startTimer();
+  playQuestionClip();
 }
 
 function startTimer() {
@@ -587,6 +608,7 @@ function answer(text) {
   S.locked = true;
   stopTimer();
   stopCue("question");
+  stopQuestionClip();
   const team = S.turn;
   const ok = text === S.answer;
   S.state[S.cur.k] = ok ? team : "dead";
@@ -646,6 +668,7 @@ function newGame() {
   stopTimer();
   stopCue("intro", true);
   stopCue("question", true);
+  stopQuestionClip();
   S.state = {};
   S.used = {};
   S.score = { red: 0, green: 0 };
