@@ -304,6 +304,12 @@ const CORRECT_CLIP = new Audio("audio/correct.mp3");
 CORRECT_CLIP.preload = "auto";
 CORRECT_CLIP.loop = true;
 
+// The wrong-answer sound is the uploaded clip audio/wrong.mp3, see playWrongClip.
+// It loops while the feedback is open, until the player presses continue.
+const WRONG_CLIP = new Audio("audio/wrong.mp3");
+WRONG_CLIP.preload = "auto";
+WRONG_CLIP.loop = true;
+
 // Renders [start, length, frequency, wave, gain] notes into one looping mono buffer.
 function renderLoop(ctx, seconds, notes) {
   const sr = ctx.sampleRate;
@@ -416,6 +422,21 @@ function playCorrectClip() {
 function stopCorrectClip() {
   CORRECT_CLIP.pause();
   CORRECT_CLIP.currentTime = 0;
+}
+
+// Plays the wrong-answer clip from its beginning. If the browser refuses it, the answer is silent.
+function playWrongClip() {
+  try {
+    WRONG_CLIP.currentTime = 0;
+    const p = WRONG_CLIP.play();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+
+// Stops the wrong-answer clip at once, when the player presses continue or a new game starts.
+function stopWrongClip() {
+  WRONG_CLIP.pause();
+  WRONG_CLIP.currentTime = 0;
 }
 
 // Stops a cue at once, or with a 0.4 s fade out.
@@ -628,6 +649,7 @@ function answer(text) {
     S.score[team] += 1;
     playCorrectClip();
   }
+  if (!ok && text !== null) playWrongClip();
   for (const b of document.querySelectorAll("#qOpts .opt")) {
     b.disabled = true;
     if (b.dataset.v === S.answer) b.classList.add("right");
@@ -646,6 +668,7 @@ function answer(text) {
 
 function closeQuestion() {
   stopCorrectClip();
+  stopWrongClip();
   $("qModal").classList.remove("open");
   S.cur = null;
   S.busy = false;
@@ -685,6 +708,7 @@ function newGame() {
   stopCue("intro", true);
   stopQuestionClip();
   stopCorrectClip();
+  stopWrongClip();
   S.state = {};
   S.used = {};
   S.score = { red: 0, green: 0 };
