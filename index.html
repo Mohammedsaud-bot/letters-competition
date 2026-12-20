@@ -270,29 +270,34 @@ const QUESTION_NOTES = [];
 // Ticks 8 per second, accented once a second, plus a slow low pulse.
 for (let k = 0; k < 16; k++) QUESTION_NOTES.push([k * 0.125, 0.05, k % 2 ? 1200 : 1800, "sine", k % 8 === 0 ? 0.6 : 0.4]);
 for (let q = 0; q < 4; q++) QUESTION_NOTES.push([q * 0.5, 0.3, 110, "tri", 0.15]);
-// Press blip: a short two-tone chirp played once when a letter is picked.
+// Fallback press blip: a short two-tone chirp, used only if audio/pick.mp3 cannot play.
 const PRESS_NOTES = [[0, 0.07, 1318.51, "sine", 0.5], [0.04, 0.12, 1975.53, "sine", 0.4]];
 const SOUND = { ctx: null, buffers: null, cues: {} };
 
-// The opening track, looped from the start until the first letter is picked.
+// The opening track loops on the letters board. It pauses while a question is open
+// and resumes when the board comes back. If the browser refuses the track, the arpeggio plays instead.
 const INTRO_TRACK = new Audio("audio/intro.mp3");
 INTRO_TRACK.loop = true;
 INTRO_TRACK.preload = "auto";
 let introWanted = false;
 
-// Starts the opening track from a tap. If the browser refuses it, the arpeggio plays instead.
-function startIntro() {
+// Plays the board music. restart=true begins the track again; false resumes where it stopped.
+function startIntro(restart) {
   introWanted = true;
   audioReady();
   const fallback = () => { if (introWanted) playLoop("intro"); };
   try {
-    INTRO_TRACK.currentTime = 0;
+    if (restart) INTRO_TRACK.currentTime = 0;
     const p = INTRO_TRACK.play();
     if (p && p.catch) p.catch(fallback);
   } catch (e) {
     fallback();
   }
 }
+
+// The press sound is the uploaded clip audio/pick.mp3, see playPress.
+const PRESS_CLIP = new Audio("audio/pick.mp3");
+PRESS_CLIP.preload = "auto";
 
 // Renders [start, length, frequency, wave, gain] notes into one looping mono buffer.
 function renderLoop(ctx, seconds, notes) {
@@ -335,7 +340,7 @@ function audioReady() {
 // Starts a cue from a tap, since mobile browsers only allow sound after one.
 function startCue(name) {
   if (name === "intro") {
-    startIntro();
+    startIntro(true);
     return;
   }
   playLoop(name);
@@ -358,8 +363,18 @@ function playLoop(name) {
   SOUND.cues[name] = { src, gain };
 }
 
-// One-shot press sound, not looped.
+// One-shot press sound: the uploaded clip, or the synthesized chirp if the clip cannot play.
 function playPress() {
+  try {
+    PRESS_CLIP.currentTime = 0;
+    const p = PRESS_CLIP.play();
+    if (p && p.catch) p.catch(playChirp);
+  } catch (e) {
+    playChirp();
+  }
+}
+
+function playChirp() {
   if (!audioReady()) return;
   const ctx = SOUND.ctx;
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
@@ -603,6 +618,7 @@ function closeQuestion() {
   }
   S.turn = S.turn === "red" ? "green" : "red";
   refresh();
+  startIntro(false);
 }
 
 function refresh() {
