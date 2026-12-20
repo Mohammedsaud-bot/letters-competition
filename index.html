@@ -246,9 +246,9 @@ const BANK = {
 };
 const COLS = 5, ROWS = 5, TIME = 20;
 
-// The sounds are uploaded clips: audio/intro.mp3 (board music), audio/pick.mp3 (letter press)
-// and audio/question.mp3 (question). The browser makes two fallbacks, used only if a clip is refused:
-// "intro", a looping arpeggio, and "press", a short two-tone chirp (see PRESS_NOTES).
+// The sounds are uploaded clips: audio/intro.mp3 (board music), audio/pick.mp3 (letter press),
+// audio/question.mp3 (question) and audio/correct.mp3 (right answer). The browser makes two fallbacks,
+// used only if a clip is refused: "intro", a looping arpeggio, and "press", a short two-tone chirp.
 const INTRO_NOTES = [];
 // Lead: sixteenth-note arpeggios over two bars (C major, then G major).
 [523.25, 659.25, 783.99, 1046.5, 1318.51, 1046.5, 783.99, 659.25,
@@ -297,6 +297,10 @@ PRESS_CLIP.preload = "auto";
 // The question sound is the uploaded clip audio/question.mp3, see playQuestionClip.
 const QUESTION_CLIP = new Audio("audio/question.mp3");
 QUESTION_CLIP.preload = "auto";
+
+// The right-answer sound is the uploaded clip audio/correct.mp3, see playCorrectClip.
+const CORRECT_CLIP = new Audio("audio/correct.mp3");
+CORRECT_CLIP.preload = "auto";
 
 // Renders [start, length, frequency, wave, gain] notes into one looping mono buffer.
 function renderLoop(ctx, seconds, notes) {
@@ -395,6 +399,35 @@ function playQuestionClip() {
 function stopQuestionClip() {
   QUESTION_CLIP.pause();
   QUESTION_CLIP.currentTime = 0;
+}
+
+// Plays the right-answer clip from its beginning. If the browser refuses it, the answer is silent.
+function playCorrectClip() {
+  try {
+    CORRECT_CLIP.currentTime = 0;
+    const p = CORRECT_CLIP.play();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+
+// Stops the right-answer clip at once, when a new question or a new game starts.
+function stopCorrectClip() {
+  CORRECT_CLIP.onended = null;
+  CORRECT_CLIP.pause();
+  CORRECT_CLIP.currentTime = 0;
+}
+
+// Brings the board music back once a question closes. If the right-answer clip is still playing,
+// the music waits for the clip to end, so the two never overlap.
+function resumeBoardMusic() {
+  if (CORRECT_CLIP.paused) {
+    startIntro(false);
+    return;
+  }
+  CORRECT_CLIP.onended = () => {
+    CORRECT_CLIP.onended = null;
+    startIntro(false);
+  };
 }
 
 // Stops a cue at once, or with a 0.4 s fade out.
@@ -527,6 +560,7 @@ function pick(q, r) {
   S.cur = { k: k, letter: LAYOUT[q][r] };
   paintBoard();
   stopCue("intro", true);
+  stopCorrectClip();
   playPress();
   openQuestion(S.cur.letter);
 }
@@ -603,7 +637,10 @@ function answer(text) {
   const team = S.turn;
   const ok = text === S.answer;
   S.state[S.cur.k] = ok ? team : "dead";
-  if (ok) S.score[team] += 1;
+  if (ok) {
+    S.score[team] += 1;
+    playCorrectClip();
+  }
   for (const b of document.querySelectorAll("#qOpts .opt")) {
     b.disabled = true;
     if (b.dataset.v === S.answer) b.classList.add("right");
@@ -631,7 +668,7 @@ function closeQuestion() {
   }
   S.turn = S.turn === "red" ? "green" : "red";
   refresh();
-  startIntro(false);
+  resumeBoardMusic();
 }
 
 function refresh() {
@@ -659,6 +696,7 @@ function newGame() {
   stopTimer();
   stopCue("intro", true);
   stopQuestionClip();
+  stopCorrectClip();
   S.state = {};
   S.used = {};
   S.score = { red: 0, green: 0 };
