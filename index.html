@@ -246,10 +246,9 @@ const BANK = {
 };
 const COLS = 5, ROWS = 5, TIME = 20;
 
-// The opening music is the uploaded track audio/intro.mp3, see startIntro.
-// "intro": a looping arpeggio, used only if the browser refuses the track.
-// "question": a ticking clock loop from the question until the answer or the timeout.
-// Everything else is made in the browser, so the track is the only recorded audio.
+// The sounds are uploaded clips: audio/intro.mp3 (board music), audio/pick.mp3 (letter press)
+// and audio/question.mp3 (question). The browser makes two fallbacks, used only if a clip is refused:
+// "intro", a looping arpeggio, and "press", a short two-tone chirp (see PRESS_NOTES).
 const INTRO_NOTES = [];
 // Lead: sixteenth-note arpeggios over two bars (C major, then G major).
 [523.25, 659.25, 783.99, 1046.5, 1318.51, 1046.5, 783.99, 659.25,
@@ -266,10 +265,6 @@ for (let k = 0; k < 16; k++) {
 for (let q = 0; q < 8; q++) INTRO_NOTES.push([q * 0.5, 0.25, 0, "kick", 0.5]);
 for (const t of [0.5, 1.5, 2.5, 3.5]) INTRO_NOTES.push([t, 0.14, 0, "noise", 0.22]);
 for (let k = 0; k < 8; k++) INTRO_NOTES.push([k * 0.5 + 0.25, 0.05, 0, "noise", 0.1]);
-const QUESTION_NOTES = [];
-// Ticks 8 per second, accented once a second, plus a slow low pulse.
-for (let k = 0; k < 16; k++) QUESTION_NOTES.push([k * 0.125, 0.05, k % 2 ? 1200 : 1800, "sine", k % 8 === 0 ? 0.6 : 0.4]);
-for (let q = 0; q < 4; q++) QUESTION_NOTES.push([q * 0.5, 0.3, 110, "tri", 0.15]);
 // Fallback press blip: a short two-tone chirp, used only if audio/pick.mp3 cannot play.
 const PRESS_NOTES = [[0, 0.07, 1318.51, "sine", 0.5], [0.04, 0.12, 1975.53, "sine", 0.4]];
 const SOUND = { ctx: null, buffers: null, cues: {} };
@@ -335,7 +330,6 @@ function audioReady() {
   SOUND.ctx = new Ctx();
   SOUND.buffers = {
     intro: renderLoop(SOUND.ctx, 4, INTRO_NOTES),
-    question: renderLoop(SOUND.ctx, 2, QUESTION_NOTES),
     press: renderLoop(SOUND.ctx, 0.2, PRESS_NOTES)
   };
   return true;
@@ -389,7 +383,6 @@ function playChirp() {
 }
 
 // Starts the question clip from its beginning each time a question opens.
-// If the browser refuses it, the ticking clock still plays.
 function playQuestionClip() {
   try {
     QUESTION_CLIP.currentTime = 0;
@@ -535,7 +528,6 @@ function pick(q, r) {
   paintBoard();
   stopCue("intro", true);
   playPress();
-  startCue("question");
   openQuestion(S.cur.letter);
 }
 
@@ -607,7 +599,6 @@ function answer(text) {
   if (S.locked) return;
   S.locked = true;
   stopTimer();
-  stopCue("question");
   stopQuestionClip();
   const team = S.turn;
   const ok = text === S.answer;
@@ -667,7 +658,6 @@ function showWin(team) {
 function newGame() {
   stopTimer();
   stopCue("intro", true);
-  stopCue("question", true);
   stopQuestionClip();
   S.state = {};
   S.used = {};
