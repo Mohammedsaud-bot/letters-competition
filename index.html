@@ -772,7 +772,7 @@ const key = (q, r) => q + "," + r;
 // The board's letter buttons and their cell wrappers, by "q,r" key.
 const HEXES = {}, CELLS = {};
 const S = {
-  state: {}, used: {}, won: null, cur: null, busy: false, locked: false,
+  state: {}, won: null, cur: null, busy: false, locked: false,
   answer: "", timer: null, left: TIME, open: false, askTimer: null, pressing: false, pressGuard: null,
   score: { red: 0, green: 0 },
   names: { red: "الفريق الأحمر", green: "الفريق الأخضر" },
@@ -894,17 +894,36 @@ function pick(q, r) {
   }, ASK_DELAY);
 }
 
+// Each letter keeps its own rotation on this device. A question is not shown again until every question
+// of that letter has been shown, and the rotation carries on from one game to the next.
+const ROTATION_KEY = "letters-rotation-v1";
+let rotation = {};
+try {
+  const saved = JSON.parse(localStorage.getItem(ROTATION_KEY));
+  if (saved && typeof saved === "object") rotation = saved;
+} catch (e) { rotation = {}; }
+
+function saveRotation() {
+  try { localStorage.setItem(ROTATION_KEY, JSON.stringify(rotation)); } catch (e) {}
+}
+
 function pickQuestion(letter) {
   const list = BANK[letter];
-  const used = S.used[letter] || (S.used[letter] = []);
-  let pool = list.map((_, i) => i).filter((i) => !used.includes(i));
+  const shown = Array.isArray(rotation[letter]) ? rotation[letter] : [];
+  let round = shown;
+  let pool = list.filter((entry) => !shown.includes(entry[0]));
   if (!pool.length) {
-    S.used[letter] = [];
-    pool = list.map((_, i) => i);
+    // Every question of this letter has been shown: start a new round, without repeating the one just shown.
+    const last = shown[shown.length - 1];
+    round = [];
+    pool = list.filter((entry) => entry[0] !== last);
+    if (!pool.length) pool = list;
   }
-  const i = pool[Math.floor(Math.random() * pool.length)];
-  used.push(i);
-  return list[i];
+  const entry = pool[Math.floor(Math.random() * pool.length)];
+  round.push(entry[0]);
+  rotation[letter] = round;
+  saveRotation();
+  return entry;
 }
 
 function openQuestion(letter) {
@@ -1054,7 +1073,6 @@ function newGame() {
   stopCorrectClip();
   stopWrongClip();
   S.state = {};
-  S.used = {};
   S.score = { red: 0, green: 0 };
   S.turn = "red";
   S.won = null;
