@@ -281,6 +281,8 @@ const BANK = {
 const COLS = 5, ROWS = 5, TIME = 20;
 // A letter press waits this long (ms) before its question opens.
 const ASK_DELAY = 1500;
+// The longest the question music waits for the press sound to end, if the clip never reports its end.
+const PRESS_GUARD = 4000;
 
 // The sounds are uploaded clips: audio/intro.mp3 (board music), audio/pick.mp3 (letter press),
 // audio/question.mp3 (question) and audio/correct.mp3 (right answer). The browser makes two fallbacks,
@@ -327,8 +329,10 @@ function startIntro(restart) {
 }
 
 // The press sound is the uploaded clip audio/pick.mp3, see playPress.
+// When it ends, the question music may start (see pressFinished).
 const PRESS_CLIP = new Audio("audio/pick.mp3");
 PRESS_CLIP.preload = "auto";
+PRESS_CLIP.addEventListener("ended", pressFinished);
 
 // The question sound is the uploaded clip audio/question.mp3, see playQuestionClip.
 const QUESTION_CLIP = new Audio("audio/question.mp3");
@@ -409,15 +413,44 @@ function playLoop(name) {
   SOUND.cues[name] = { src, gain };
 }
 
-// One-shot press sound: the uploaded clip, or the synthesized chirp if the clip cannot play.
+// One-shot press sound: the uploaded clip. The question music waits until this clip has ended.
 function playPress() {
+  S.pressing = true;
+  clearTimeout(S.pressGuard);
+  // If the clip never reports its end, the question music starts anyway after PRESS_GUARD ms.
+  S.pressGuard = setTimeout(pressFinished, PRESS_GUARD);
   try {
     PRESS_CLIP.currentTime = 0;
     const p = PRESS_CLIP.play();
-    if (p && p.catch) p.catch(playChirp);
+    if (p && p.catch) p.catch(refusedPress);
   } catch (e) {
-    playChirp();
+    refusedPress();
   }
+}
+
+// The clip was refused: the synthesized chirp stands in for it, and nothing holds back the question music.
+function refusedPress() {
+  playChirp();
+  pressFinished();
+}
+
+// Runs once the press sound has ended or was refused. A question that is already open starts its music now.
+function pressFinished() {
+  clearTimeout(S.pressGuard);
+  S.pressGuard = null;
+  S.pressing = false;
+  startQuestionMusic();
+}
+
+// The question music plays only while a question is open, not yet answered, and the press sound is over.
+function startQuestionMusic() {
+  if (S.open && !S.locked && !S.pressing) playQuestionClip();
+}
+
+// Stops the press sound at once, when a new game starts.
+function stopPressClip() {
+  PRESS_CLIP.pause();
+  PRESS_CLIP.currentTime = 0;
 }
 
 function playChirp() {
@@ -506,7 +539,7 @@ const key = (q, r) => q + "," + r;
 const HEXES = {}, CELLS = {};
 const S = {
   state: {}, used: {}, won: null, cur: null, busy: false, locked: false,
-  answer: "", timer: null, left: TIME, open: false, askTimer: null,
+  answer: "", timer: null, left: TIME, open: false, askTimer: null, pressing: false, pressGuard: null,
   score: { red: 0, green: 0 },
   names: { red: "الفريق الأحمر", green: "الفريق الأخضر" },
   turn: "red"
@@ -668,7 +701,7 @@ function openQuestion(letter) {
   $("qModal").classList.add("open");
   S.open = true;
   startTimer();
-  playQuestionClip();
+  startQuestionMusic();
 }
 
 function startTimer() {
@@ -776,6 +809,11 @@ function newGame() {
   // A question still waiting to open is cancelled by a new game.
   clearTimeout(S.askTimer);
   S.askTimer = null;
+  // So is a press sound still playing, and the question music waiting for it.
+  clearTimeout(S.pressGuard);
+  S.pressGuard = null;
+  S.pressing = false;
+  stopPressClip();
   S.open = false;
   stopCue("intro", true);
   stopQuestionClip();
