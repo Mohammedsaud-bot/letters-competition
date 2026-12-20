@@ -254,6 +254,8 @@ const BANK = {
   ]
 };
 const COLS = 5, ROWS = 5, TIME = 20;
+// A letter press waits this long (ms) before its question opens.
+const ASK_DELAY = 1500;
 
 // The sounds are uploaded clips: audio/intro.mp3 (board music), audio/pick.mp3 (letter press),
 // audio/question.mp3 (question) and audio/correct.mp3 (right answer). The browser makes two fallbacks,
@@ -477,7 +479,7 @@ const $ = (id) => document.getElementById(id);
 const key = (q, r) => q + "," + r;
 const S = {
   state: {}, used: {}, won: null, cur: null, busy: false, locked: false,
-  answer: "", timer: null, left: TIME,
+  answer: "", timer: null, left: TIME, open: false, askTimer: null,
   score: { red: 0, green: 0 },
   names: { red: "الفريق الأحمر", green: "الفريق الأخضر" },
   turn: "red"
@@ -579,7 +581,12 @@ function pick(q, r) {
   paintBoard();
   stopCue("intro", true);
   playPress();
-  openQuestion(S.cur.letter);
+  // The question opens ASK_DELAY ms after the letter is pressed.
+  const letter = LAYOUT[q][r];
+  S.askTimer = setTimeout(() => {
+    S.askTimer = null;
+    openQuestion(letter);
+  }, ASK_DELAY);
 }
 
 function pickQuestion(letter) {
@@ -621,6 +628,7 @@ function openQuestion(letter) {
     box.appendChild(b);
   });
   $("qModal").classList.add("open");
+  S.open = true;
   startTimer();
   playQuestionClip();
 }
@@ -679,6 +687,7 @@ function closeQuestion() {
   stopCorrectClip();
   stopWrongClip();
   $("qModal").classList.remove("open");
+  S.open = false;
   S.cur = null;
   S.busy = false;
   paintBoard();
@@ -714,6 +723,10 @@ function showWin(team) {
 
 function newGame() {
   stopTimer();
+  // A question still waiting to open is cancelled by a new game.
+  clearTimeout(S.askTimer);
+  S.askTimer = null;
+  S.open = false;
   stopCue("intro", true);
   stopQuestionClip();
   stopCorrectClip();
