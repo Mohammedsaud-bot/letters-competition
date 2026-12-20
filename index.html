@@ -45,13 +45,38 @@ body{font-family:var(--font);color:#fff;background:radial-gradient(900px 480px a
 .stage{display:flex;justify-content:center;padding:4px 0}
 .board{position:relative;width:calc(var(--w) * 5.5);height:calc(var(--h) * 7.5)}
 .cell{position:absolute;width:var(--w);height:var(--h);filter:drop-shadow(0 3px 0 rgba(0,0,0,.4))}
-.hex{width:100%;height:100%;display:grid;place-items:center;padding:0;border:0;font:inherit;font-size:calc(var(--w) * .46);font-weight:900;color:var(--ink);background:linear-gradient(180deg,var(--cream),var(--cream2));clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);cursor:pointer;transition:transform .15s,opacity .3s}
+.hex{position:relative;width:100%;height:100%;display:grid;place-items:center;padding:0;border:0;font:inherit;font-size:calc(var(--w) * .46);font-weight:900;color:var(--ink);background:linear-gradient(180deg,var(--cream),var(--cream2));clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);cursor:pointer;transition:transform .15s,filter .7s}
 .hex:not(:disabled):hover{transform:translateY(-2px)}
 .hex:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
 .hex:disabled{cursor:default}
+.hex:not(:disabled):active{transform:scale(.94)}
+.hex::before,.hex::after{content:"";position:absolute;inset:0;pointer-events:none}
+.hex::before{opacity:0}
+.hex::after{background:rgba(10,18,34,0);transition:background .7s ease}
+.hex.used{filter:saturate(.5)}
+.hex.used::after{background:rgba(10,18,34,.5)}
+.hex.ok::before{background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.8) 50%,transparent 65%);background-size:250% 100%;animation:shine .9s ease-out}
+.hex.miss{animation:shake .45s ease-in-out}
+.cell::before{content:"";position:absolute;inset:0;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);opacity:0;pointer-events:none}
+.cell.press .hex{animation:squeeze .5s cubic-bezier(.3,.7,.4,1)}
+.cell.press::before{animation:ripple .75s ease-out}
+.cell.press.red::before{background:var(--red)}
+.cell.press.green::before{background:var(--green)}
+.cell.enter{animation:pop-in .5s cubic-bezier(.2,.9,.3,1.15) both}
+.tcount.low{color:#c4161f;animation:throb .6s ease-in-out infinite}
+.bump{animation:beat .5s ease-out}
+.modal.open .sheet{animation:sheet-in .35s cubic-bezier(.2,.8,.2,1) both}
+@keyframes squeeze{0%{transform:scale(1)}35%{transform:scale(.84)}70%{transform:scale(1.07)}100%{transform:scale(1)}}
+@keyframes ripple{from{transform:scale(.92);opacity:.85}to{transform:scale(1.85);opacity:0}}
+@keyframes shine{0%{background-position:130% 0;opacity:0}25%{opacity:1}100%{background-position:-30% 0;opacity:0}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@keyframes pop-in{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
+@keyframes throb{50%{transform:scale(1.12)}}
+@keyframes beat{0%{transform:scale(1)}35%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes sheet-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
 .hex.red{background:linear-gradient(180deg,#ff6b70,#c4161f);color:#fff}
 .hex.green{background:linear-gradient(180deg,#52e596,#0f8a42);color:#fff}
-.hex.dead{background:linear-gradient(180deg,#68728a,#444d61);color:#b9c2d4;opacity:.42}
+.hex.dead{background:linear-gradient(180deg,#68728a,#444d61);color:#b9c2d4}
 .cell.frame.red .hex{background:linear-gradient(180deg,#ff4a52,#a8121a);cursor:default}
 .cell.frame.green .hex{background:linear-gradient(180deg,#34d67f,#0a6e36);cursor:default}
 .foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted)}
@@ -477,6 +502,8 @@ const LAYOUT = [
 ];
 const $ = (id) => document.getElementById(id);
 const key = (q, r) => q + "," + r;
+// The board's letter buttons and their cell wrappers, by "q,r" key.
+const HEXES = {}, CELLS = {};
 const S = {
   state: {}, used: {}, won: null, cur: null, busy: false, locked: false,
   answer: "", timer: null, left: TIME, open: false, askTimer: null,
@@ -512,6 +539,8 @@ function place(node, q, r) {
 function buildBoard() {
   const board = $("board");
   board.replaceChildren();
+  for (const k of Object.keys(HEXES)) delete HEXES[k];
+  for (const k of Object.keys(CELLS)) delete CELLS[k];
   const frame = (q, r, team) => {
     const c = document.createElement("div");
     c.className = "cell frame " + team;
@@ -524,7 +553,8 @@ function buildBoard() {
   for (let q = 0; q < COLS; q++) {
     for (let r = 0; r < ROWS; r++) {
       const c = document.createElement("div");
-      c.className = "cell";
+      c.className = "cell enter";
+      c.style.animationDelay = ((q * ROWS + r) * 28) + "ms";
       const b = document.createElement("button");
       b.type = "button";
       b.className = "hex";
@@ -534,14 +564,20 @@ function buildBoard() {
       c.appendChild(b);
       place(c, q, r);
       board.appendChild(c);
+      CELLS[key(q, r)] = c;
+      HEXES[key(q, r)] = b;
     }
   }
 }
 
 function paintBoard() {
-  for (const b of document.querySelectorAll("#board .hex[data-k]")) {
-    const st = S.state[b.dataset.k];
-    b.className = "hex" + (st ? " " + st : "");
+  for (const k of Object.keys(HEXES)) {
+    const b = HEXES[k];
+    const st = S.state[k];
+    // An answered letter is used and fades at once. A wrong or missed letter shakes once, a right one shines.
+    let cls = "hex";
+    if (st) cls += " " + st + " used" + (st === "dead" ? " miss" : " ok");
+    b.className = cls;
     b.disabled = Boolean(st) || S.busy;
   }
 }
@@ -581,6 +617,8 @@ function pick(q, r) {
   paintBoard();
   stopCue("intro", true);
   playPress();
+  // The press reaction: the letter squeezes and a ripple in the team's colour spreads out.
+  CELLS[k].classList.add("press", S.turn);
   // The question opens ASK_DELAY ms after the letter is pressed.
   const letter = LAYOUT[q][r];
   S.askTimer = setTimeout(() => {
@@ -652,6 +690,7 @@ function stopTimer() {
 function showTime() {
   $("tBar").style.width = (S.left / TIME) * 100 + "%";
   $("tCount").textContent = String(Math.ceil(S.left));
+  $("tCount").classList.toggle("low", S.left <= 5);
 }
 
 function answer(text) {
@@ -662,8 +701,11 @@ function answer(text) {
   const team = S.turn;
   const ok = text === S.answer;
   S.state[S.cur.k] = ok ? team : "dead";
+  // The answered letter is used from now on: it fades at once.
+  paintBoard();
   if (ok) {
     S.score[team] += 1;
+    bump($(team === "red" ? "scoreRed" : "scoreGreen"));
     playCorrectClip();
   }
   if (!ok && text !== null) playWrongClip();
@@ -700,10 +742,18 @@ function closeQuestion() {
   startIntro(false);
 }
 
+// Replays a one-off CSS animation on an element.
+function bump(el) {
+  el.classList.remove("bump");
+  void el.offsetWidth;
+  el.classList.add("bump");
+}
+
 function refresh() {
   const t = $("turn");
   t.className = "turn " + S.turn;
   t.textContent = "دور " + S.names[S.turn];
+  bump(t);
   $("teamRed").classList.toggle("active", S.turn === "red");
   $("teamGreen").classList.toggle("active", S.turn === "green");
 }
@@ -743,6 +793,7 @@ function newGame() {
   $("winModal").classList.remove("open");
   scoreUI();
   refresh();
+  buildBoard();
   paintBoard();
 }
 
@@ -760,7 +811,6 @@ $("qNext").addEventListener("click", closeQuestion);
 $("againBtn").addEventListener("click", () => { newGame(); startCue("intro"); });
 $("reset").addEventListener("click", () => { newGame(); startCue("intro"); });
 
-buildBoard();
 newGame();
 
 // Lets the browser install the game and keep it working offline.
